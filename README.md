@@ -25,5 +25,6 @@ Menu names on these sites can change.
 
 - Sets are saved on the device at once and synced when online.
 - If the same item changes on two devices, the newest change wins.
-- Export a CSV from Settings now and then. It is a readable copy; the app cannot import it.
-- To add exercises or change workouts, edit `EXERCISES` and `PLANS` at the top of `app.js`.
+- Download a backup from Settings now and then. "Restore backup" reads it back; newer changes on the device are kept.
+- Change workouts (exercises, order, target sets) in Settings > Workouts. Add new exercises from "+ Add an exercise".
+- Database set up before December 2026? Run `update-2026-12.sql` once in the SQL Editor before uploading the new app files.

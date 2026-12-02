@@ -33,7 +33,17 @@ input,select{width:100%}
 .card.closed{padding:8px 14px;margin:8px 0}
 .ok{color:var(--ok)}
 button.finish{border-color:var(--ok);color:var(--ok);font-weight:600}
-.grip{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;font-size:24px;line-height:1;padding:8px 6px 8px 12px;color:var(--muted)}
+button.link{border:0;background:none;color:var(--accent);padding:0;min-height:32px;font-size:14px;text-decoration:underline}
+button.wide{text-align:left}
+.filebtn{display:flex;align-items:center;justify-content:center;flex:1;border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:44px;padding:8px 12px;cursor:pointer}
+.head .tname{flex:1;min-width:0}
+.head .count{font-size:14px;color:var(--muted);white-space:nowrap}
+.editor{border:1px solid var(--accent);border-radius:12px;padding:10px;margin-top:8px}
+.chart{display:block;width:100%;height:auto;margin-top:10px}
+.chart line{stroke:var(--line)}
+.chart text{fill:var(--muted);font-size:10px}
+.chart polyline{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
+.chart circle{fill:var(--accent)}.grip{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;font-size:24px;line-height:1;padding:8px 6px 8px 12px;color:var(--muted)}
 .sorting{user-select:none;-webkit-user-select:none}
 .sorting .card>:not(.head){display:none}
 .sorting .card{margin:6px 0;padding:8px 14px}
@@ -51,8 +61,8 @@ button.danger{color:var(--warn);border-color:var(--warn)}
 .cal .missed small{color:var(--warn)}
 .cal .today{outline:2px solid var(--accent)}
 .cal .sel{border-width:3px;border-color:var(--text)}
-nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;gap:8px;padding:8px 16px}
-nav button{flex:1}nav button[aria-current=page]{border-color:var(--accent);color:var(--accent);font-weight:600}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;gap:6px;padding:8px 10px}
+nav button{flex:1;padding:8px 2px;font-size:15px}nav button[aria-current=page]{border-color:var(--accent);color:var(--accent);font-weight:600}
 #timer{position:fixed;bottom:70px;left:16px;right:16px;max-width:488px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;background:var(--accent);color:var(--on);border-radius:12px;padding:6px 8px 6px 14px}
 #timer[hidden]{display:none}
 #done{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;cursor:pointer}
@@ -88,6 +98,7 @@ nav button{flex:1}nav button[aria-current=page]{border-color:var(--accent);color
 <nav>
   <button data-tab="today">Today</button>
   <button data-tab="calendar">Calendar</button>
+  <button data-tab="progress">Progress</button>
   <button data-tab="settings">Settings</button>
 </nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
