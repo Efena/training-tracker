@@ -55,23 +55,35 @@ function workoutOn(date) {
   const template = date >= db.plan.start ? db.plan.days[weekday(date)] : '';
   return { id: null, date, template, note: '' };
 }
+// The day's exercises in order: a saved custom list wins over the workout's default list.
+function exerciseList(w) {
+  const tpl = PLANS[w.template]?.list || [];
+  const names = Array.isArray(w.exercises) ? [...w.exercises] : tpl.map(x => x[0]);
+  for (const name of w.id ? setsOf(w.id).map(s => s.exercise) : [])
+    if (!names.includes(name)) names.push(name);
+  return names.map(n => [n, tpl.find(x => x[0] === n)?.[1] ?? 2]);
+}
 function statusOf(date) {
   const w = workoutOn(date);
   if (w.id && setsOf(w.id).length) return 'done';
-  if (!PLANS[w.template]) return '';
+  if (!exerciseList(w).length) return '';
   return date < iso(new Date()) ? 'missed' : 'planned';
 }
 function ensureWorkout(date, template) {
   const w = workoutOn(date);
   if (w.id) return w;
   // The date is the id, so two devices can never create two workouts for one day.
-  const row = { id: date, date, template: template ?? w.template, note: '', deleted: false };
+  const row = { id: date, date, template: template ?? w.template, note: '', exercises: null, deleted: false };
   put('workouts', row);
   return row;
 }
 function setTemplate(date, template) {
   const w = ensureWorkout(date, template);
-  w.template = template; put('workouts', w);
+  w.template = template; w.exercises = null; put('workouts', w);
+}
+function saveOrder(names) {
+  const w = ensureWorkout(ui.date);
+  w.exercises = names; put('workouts', w);
 }
 // Sets from the most recent earlier day on which this exercise was logged.
 function lastTime(exercise, before) {
@@ -83,8 +95,9 @@ function lastTime(exercise, before) {
 }
 
 // ---------- screens ----------
-const ui = { tab: 'today', date: iso(new Date()), month: iso(new Date()).slice(0, 7), drafts: {}, extra: {}, editing: {}, message: '' };
+const ui = { tab: 'today', date: iso(new Date()), month: iso(new Date()).slice(0, 7), drafts: {}, editing: {}, message: '' };
 const view = document.getElementById('view');
+let drag = null;
 const options = (selected) => `<option value="">Rest day</option>` +
   Object.entries(PLANS).map(([k, p]) => `<option value="${k}" ${k === selected ? 'selected' : ''}>${p.name}</option>`).join('');
 
@@ -109,8 +122,11 @@ function exerciseCard(exercise, target, done) {
   const last = lastTime(exercise, ui.date);
   draftFor(exercise, done, last);
   const ready = last && last.sets.every(s => s.rir >= 2);
-  return `<section class="card">
-    <h2>${esc(exercise)}</h2>
+  const a = `data-ex="${esc(exercise)}"`;
+  return `<section class="card" ${a}>
+    <div class="head"><h2>${esc(exercise)}</h2>
+      <button data-act="dropEx" ${a} aria-label="Remove ${esc(exercise)} from this workout">✕</button>
+      <span class="grip" title="Press and drag to reorder" aria-hidden="true">≡</span></div>
     <div class="muted">${done.length} of ${target} sets · 5–10 reps</div>
     ${last ? `<div class="muted">Last (${esc(last.date)}): ${last.sets.map(s => `${s.weight} kg × ${s.reps}`).join(', ')}</div>` : '<div class="muted">First time: start light.</div>'}
     ${ready ? '<div class="hint">You had 2+ reps in reserve last time. If form was good, add a little weight.</div>' : ''}
@@ -124,18 +140,17 @@ function exerciseCard(exercise, target, done) {
 function todayScreen() {
   const w = workoutOn(ui.date);
   const sets = w.id ? setsOf(w.id) : [];
-  const list = [...(PLANS[w.template]?.list || [])];
-  for (const name of [...sets.map(s => s.exercise), ...(ui.extra[ui.date] || [])])
-    if (!list.some(x => x[0] === name)) list.push([name, 2]);
+  const list = exerciseList(w);
   const isToday = ui.date === iso(new Date());
   return `<h1>${isToday ? 'Today' : 'Workout'}</h1><div class="muted">${nice(ui.date)}</div>
     ${isToday ? '' : '<div class="row"><button data-act="goToday">Back to today</button></div>'}
     <div class="row"><select data-change="template" aria-label="Workout for this day">${options(w.template)}</select></div>
     ${list.length ? '' : '<p>Rest day. Choose a workout above if you want to train.</p>'}
-    ${list.map(([name, n]) => exerciseCard(name, n, sets.filter(s => s.exercise === name))).join('')}
+    <div id="exlist">${list.map(([name, n]) => exerciseCard(name, n, sets.filter(s => s.exercise === name))).join('')}</div>
     <div class="row"><select data-change="addExercise" aria-label="Add an exercise"><option value="">+ Add an exercise</option>
       ${Object.keys(EXERCISES).filter(n => !list.some(x => x[0] === n)).map(n => `<option>${n}</option>`).join('')}</select></div>
-    <div class="row"><input data-change="note" placeholder="Note (soreness, form…)" value="${esc(w.note)}" aria-label="Workout note"></div>`;
+    <div class="row"><input data-change="note" placeholder="Note (soreness, form…)" value="${esc(w.note)}" aria-label="Workout note"></div>
+    ${list.length || w.note ? '<div class="row"><button class="danger" data-act="clearDay">Delete this workout</button></div>' : ''}`;
 }
 function calendarScreen() {
   const [y, m] = ui.month.split('-').map(Number);
@@ -156,7 +171,7 @@ function calendarScreen() {
       <div>${PLANS[w.template]?.name || 'Rest day'}${has ? ` · ${setsOf(w.id).length} sets logged` : ''}</div>
       ${w.note ? `<div class="muted">${esc(w.note)}</div>` : ''}
       <div class="row"><button class="primary" data-act="open">Open workout</button></div>
-      ${!has && PLANS[w.template] ? `<div class="label">Move this session to</div>
+      ${!has && exerciseList(w).length ? `<div class="label">Move this session to</div>
         <div class="row"><input type="date" id="moveTo" aria-label="New date"><button data-act="move">Move</button></div>` : ''}
     </section>
     <div class="row"><button data-act="calToday">Today</button></div>`;
@@ -181,6 +196,7 @@ function settingsScreen() {
     <section class="card"><h2>Backup</h2><div class="row"><button data-act="export">Export CSV</button></div></section>`;
 }
 function render() {
+  if (drag) return; // redrawn when the drag ends
   view.innerHTML = (saveFailed ? '<p style="color:var(--warn)">This browser is not saving your data. Export a backup.</p>' : '') +
     ({ today: todayScreen, calendar: calendarScreen, settings: settingsScreen })[ui.tab]();
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false'));
@@ -231,6 +247,22 @@ const actions = {
     if (!confirm('Delete this set?')) return;
     const s = db.sets[el.dataset.id]; s.deleted = true; put('sets', s);
   },
+  dropEx(el) {
+    const ex = el.dataset.ex, w = workoutOn(ui.date);
+    const done = w.id ? setsOf(w.id).filter(s => s.exercise === ex) : [];
+    if (!confirm(done.length ? `Remove ${ex} and delete its ${done.length} logged set(s)?` : `Remove ${ex} from this workout?`)) return;
+    for (const s of done) { s.deleted = true; put('sets', s); }
+    saveOrder(exerciseList(w).map(x => x[0]).filter(n => n !== ex));
+  },
+  // Deletes the day's sets and makes it a rest day, so the weekly schedule does not refill it.
+  clearDay() {
+    const w = workoutOn(ui.date), done = w.id ? setsOf(w.id) : [];
+    if (!confirm(`Delete this workout${done.length ? ` and its ${done.length} logged set(s)` : ''}? The day becomes a rest day.`)) return;
+    for (const s of done) { s.deleted = true; put('sets', s); }
+    const row = ensureWorkout(ui.date);
+    Object.assign(row, { template: '', exercises: null, note: '' }); put('workouts', row);
+    for (const k of Object.keys(ui.drafts)) if (k.startsWith(ui.date + '|')) delete ui.drafts[k];
+  },
   stopTimer() { clearInterval(timerId); document.getElementById('timer').hidden = true; },
   goToday() { ui.date = iso(new Date()); },
   calToday() { ui.date = iso(new Date()); ui.month = ui.date.slice(0, 7); },
@@ -242,9 +274,11 @@ const actions = {
     if (!to || to === from) return alert('Choose a different date.');
     const target = workoutOn(to);
     if (target.id && setsOf(target.id).length) return alert('That day already has logged sets.');
-    if (PLANS[target.template] && !confirm(`Replace ${PLANS[target.template].name} on ${nice(to)}?`)) return;
-    const template = workoutOn(from).template;
-    setTemplate(to, template); setTemplate(from, '');
+    if (exerciseList(target).length && !confirm(`Replace ${PLANS[target.template]?.name || 'the workout'} on ${nice(to)}?`)) return;
+    const src = workoutOn(from), order = Array.isArray(src.exercises) ? [...src.exercises] : null;
+    setTemplate(to, src.template);
+    if (order) { const t = workoutOn(to); t.exercises = order; put('workouts', t); }
+    setTemplate(from, '');
     ui.date = to; ui.month = to.slice(0, 7);
   },
   export() {
@@ -275,7 +309,7 @@ const actions = {
 };
 const changes = {
   template(el) { setTemplate(ui.date, el.value); },
-  addExercise(el) { if (el.value) (ui.extra[ui.date] ||= []).push(el.value); },
+  addExercise(el) { if (el.value) saveOrder([...exerciseList(workoutOn(ui.date)).map(x => x[0]), el.value]); },
   note(el) { const w = ensureWorkout(ui.date); w.note = el.value; put('workouts', w); },
   schedule(el) {
     db.plan.days[Number(el.dataset.day)] = el.value;
@@ -306,6 +340,43 @@ document.addEventListener('change', e => {
   }
 });
 
+// ---------- drag to reorder ----------
+// Press the ≡ handle and drag. Cards fold to their titles while you drag, like a playlist.
+const orderOf = list => [...list.children].map(c => c.dataset.ex);
+function place() {
+  const { card, list, y } = drag;
+  const next = [...list.children].find(o => o !== card && (r => r.top + r.height / 2)(o.getBoundingClientRect()) > y) || null;
+  if (next ? card.nextElementSibling !== next : list.lastElementChild !== card) list.insertBefore(card, next);
+  card.style.transform = '';
+  card.style.transform = `translateY(${y - drag.grab - card.getBoundingClientRect().top}px)`;
+}
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  clearInterval(drag.scroll);
+  const names = orderOf(drag.list), changed = names.join('|') !== drag.before;
+  drag = null;
+  if (changed) saveOrder(names);
+  render();
+}
+document.addEventListener('pointerdown', e => {
+  const grip = e.target.closest('.grip');
+  if (!grip || drag) return;
+  e.preventDefault();
+  const card = grip.closest('.card'), list = card.parentElement;
+  list.classList.add('sorting'); card.classList.add('dragging');
+  drag = { card, list, id: e.pointerId, y: e.clientY, grab: card.getBoundingClientRect().height / 2, before: orderOf(list).join('|') };
+  grip.setPointerCapture(e.pointerId);
+  place();
+  // Scroll when held near the top or bottom edge.
+  drag.scroll = setInterval(() => {
+    if (drag.y < 70) scrollBy(0, -8); else if (drag.y > innerHeight - 150) scrollBy(0, 8); else return;
+    place();
+  }, 16);
+});
+document.addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id) { drag.y = e.clientY; place(); } });
+document.addEventListener('pointerup', endDrag);
+document.addEventListener('pointercancel', endDrag);
+
 // ---------- sync (Supabase) ----------
 let client = null, session = null, syncing = false, syncTimer = null;
 function config() {
@@ -329,7 +400,7 @@ function connectClient() {
 }
 function queueSync() { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1500); }
 const FIELDS = {
-  workouts: ['id', 'date', 'template', 'note', 'deleted', 'updated_at'],
+  workouts: ['id', 'date', 'template', 'note', 'exercises', 'deleted', 'updated_at'],
   sets: ['id', 'workout_id', 'exercise', 'set_no', 'weight', 'reps', 'rir', 'deleted', 'updated_at'],
 };
 const pick = (row, keys) => Object.fromEntries(keys.map(k => [k, row[k]]));

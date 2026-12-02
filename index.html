@@ -27,6 +27,16 @@ input,select{width:100%}
 .step button{padding:0;font-size:20px}
 .step input{text-align:center;padding:4px;font-size:18px}
 .label{font-size:12px;color:var(--muted);text-align:center;margin-top:8px}
+.head{display:flex;align-items:center;gap:6px}
+.head h2{flex:1}
+.head button{min-height:40px;min-width:40px;padding:0}
+.grip{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;font-size:24px;line-height:1;padding:8px 6px 8px 12px;color:var(--muted)}
+.sorting{user-select:none;-webkit-user-select:none}
+.sorting .card>:not(.head){display:none}
+.sorting .card{margin:6px 0;padding:8px 14px}
+.dragging{position:relative;z-index:5;border-color:var(--accent);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.dragging .grip{cursor:grabbing}
+button.danger{color:var(--warn);border-color:var(--warn)}
 .logged{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
 .logged>span:last-child{display:flex;flex:none}
 .logged button{min-height:36px;margin-left:6px}

@@ -6,6 +6,7 @@ create table workouts (
   date date not null,
   template text not null default '',
   note text not null default '',
+  exercises jsonb, -- custom exercise order for the day; null = the workout's default list
   deleted boolean not null default false,
   updated_at bigint not null,
   primary key (user_id, id)
@@ -46,3 +47,6 @@ create policy own_plans on plans for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 grant select, insert, update, delete on workouts, sets, plans to authenticated;
+
+-- Already ran this file before December 2026? Run only this line instead:
+-- alter table workouts add column if not exists exercises jsonb;
