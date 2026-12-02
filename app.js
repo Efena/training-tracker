@@ -63,6 +63,13 @@ function exerciseList(w) {
     if (!names.includes(name)) names.push(name);
   return names.map(n => [n, tpl.find(x => x[0] === n)?.[1] ?? 2]);
 }
+// Built-in exercises first, then any you have added yourself (found in your log, so they sync too).
+function knownExercises() {
+  const own = new Set();
+  for (const s of live('sets')) own.add(s.exercise);
+  for (const w of live('workouts')) if (Array.isArray(w.exercises)) w.exercises.forEach(n => own.add(n));
+  return [...Object.keys(EXERCISES), ...[...own].filter(n => !EXERCISES[n]).sort((a, b) => a.localeCompare(b))];
+}
 function statusOf(date) {
   const w = workoutOn(date);
   if (w.id && setsOf(w.id).length) return 'done';
@@ -148,8 +155,10 @@ function todayScreen() {
     ${list.length ? '' : '<p>Rest day. Choose a workout above if you want to train.</p>'}
     <div id="exlist">${list.map(([name, n]) => exerciseCard(name, n, sets.filter(s => s.exercise === name))).join('')}</div>
     <div class="row"><select data-change="addExercise" aria-label="Add an exercise"><option value="">+ Add an exercise</option>
-      ${Object.keys(EXERCISES).filter(n => !list.some(x => x[0] === n)).map(n => `<option>${n}</option>`).join('')}</select></div>
+      ${knownExercises().filter(n => !list.some(x => x[0] === n)).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}
+      <option value="__new">+ New exercise…</option></select></div>
     <div class="row"><input data-change="note" placeholder="Note (soreness, form…)" value="${esc(w.note)}" aria-label="Workout note"></div>
+    ${list.length ? '<div class="row"><button class="primary" data-act="complete">Complete workout</button></div>' : ''}
     ${list.length || w.note ? '<div class="row"><button class="danger" data-act="clearDay">Delete this workout</button></div>' : ''}`;
 }
 function calendarScreen() {
@@ -216,6 +225,7 @@ function tick() {
 }
 
 // ---------- actions ----------
+const wait = ms => new Promise(r => setTimeout(r, ms));
 const clamp = (field, v) => {
   v = Number.isFinite(v) ? Math.max(0, v) : 0;
   if (field === 'weight') return Math.min(999, Math.round(v * 100) / 100);
@@ -263,6 +273,27 @@ const actions = {
     Object.assign(row, { template: '', exercises: null, note: '' }); put('workouts', row);
     for (const k of Object.keys(ui.drafts)) if (k.startsWith(ui.date + '|')) delete ui.drafts[k];
   },
+  // Sets are already saved as they are logged. This wraps up: sync now, celebrate, go to the calendar.
+  async complete() {
+    const w = workoutOn(ui.date), done = w.id ? setsOf(w.id) : [];
+    if (!done.length) return alert('Log at least one set first.');
+    actions.stopTimer();
+    const box = document.getElementById('done'), text = document.getElementById('doneText');
+    const exercises = new Set(done.map(s => s.exercise)).size;
+    text.textContent = 'Saving…';
+    box.hidden = false; box.classList.remove('play'); void box.offsetWidth; box.classList.add('play');
+    let skip; const tapped = new Promise(r => { skip = r; box.onclick = r; });
+    clearTimeout(syncTimer);
+    const saving = (async () => { while (syncing) await wait(100); await sync(); })();
+    await Promise.race([Promise.all([saving, wait(1600)]), tapped]);
+    const where = !client || !session ? 'Saved on this device.'
+      : ui.message.startsWith('Synced') ? 'Saved and synced.' : 'Saved on this device. It will sync when you are online.';
+    text.textContent = `${exercises} exercise${exercises === 1 ? '' : 's'} · ${done.length} set${done.length === 1 ? '' : 's'}. ${where}`;
+    await Promise.race([wait(1800), tapped]);
+    box.hidden = true; box.onclick = null; skip();
+    ui.tab = 'calendar'; ui.month = ui.date.slice(0, 7);
+    scrollTo(0, 0);
+  },
   stopTimer() { clearInterval(timerId); document.getElementById('timer').hidden = true; },
   goToday() { ui.date = iso(new Date()); },
   calToday() { ui.date = iso(new Date()); ui.month = ui.date.slice(0, 7); },
@@ -309,7 +340,19 @@ const actions = {
 };
 const changes = {
   template(el) { setTemplate(ui.date, el.value); },
-  addExercise(el) { if (el.value) saveOrder([...exerciseList(workoutOn(ui.date)).map(x => x[0]), el.value]); },
+  addExercise(el) {
+    let name = el.value;
+    if (!name) return;
+    const names = exerciseList(workoutOn(ui.date)).map(x => x[0]);
+    if (name === '__new') {
+      name = (prompt('Name of the new exercise (e.g. Hip thrust)') || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+      if (!name) return;
+      // Reuse the existing spelling if it is already known, so history stays together.
+      name = knownExercises().find(n => n.toLowerCase() === name.toLowerCase()) || name;
+    }
+    if (names.includes(name)) return alert(`${name} is already in this workout.`);
+    saveOrder([...names, name]);
+  },
   note(el) { const w = ensureWorkout(ui.date); w.note = el.value; put('workouts', w); },
   schedule(el) {
     db.plan.days[Number(el.dataset.day)] = el.value;

@@ -8,8 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <style>
-:root{--bg:#f5f5f2;--card:#fff;--text:#1c1c1a;--muted:#66665f;--line:#dcdcd5;--accent:#0f6e56;--on:#fff;--warn:#a32d2d;--soft:#e1f5ee}
-@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#222220;--text:#eeeee8;--muted:#a5a59c;--line:#3a3a36;--accent:#5dcaa5;--on:#04342c;--warn:#f09595;--soft:#123a30}}
+:root{--bg:#f5f5f2;--card:#fff;--text:#1c1c1a;--muted:#66665f;--line:#dcdcd5;--accent:#0f6e56;--on:#fff;--warn:#a32d2d;--soft:#e1f5ee;--ok:#1f9d55}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#222220;--text:#eeeee8;--muted:#a5a59c;--line:#3a3a36;--accent:#5dcaa5;--on:#04342c;--warn:#f09595;--soft:#123a30;--ok:#4ade80}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,sans-serif;padding-bottom:140px}
 main{max-width:520px;margin:0 auto;padding:12px 16px}
@@ -52,12 +52,36 @@ nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px
 nav button{flex:1}nav button[aria-current=page]{border-color:var(--accent);color:var(--accent);font-weight:600}
 #timer{position:fixed;bottom:70px;left:16px;right:16px;max-width:488px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;background:var(--accent);color:var(--on);border-radius:12px;padding:6px 8px 6px 14px}
 #timer[hidden]{display:none}
+#done{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;cursor:pointer}
+#done[hidden]{display:none}
+#done svg{width:132px;height:132px;margin-bottom:16px}
+#done circle,#done path{fill:none;stroke:var(--ok);stroke-width:7;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1}
+#done circle{transform:rotate(-90deg);transform-origin:center}
+#done.play circle{animation:draw .6s ease-out forwards}
+#done.play path{animation:draw .45s .55s ease-out forwards}
+#done.play svg{animation:pop .3s 1s ease-out}
+#done h1,#done p{opacity:0}
+#done.play h1{animation:fade .4s .9s forwards}
+#done.play p{animation:fade .4s 1.1s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes pop{50%{transform:scale(1.08)}}
+@keyframes fade{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){#done.play *{animation-duration:.01s!important;animation-delay:0s!important}}
 #timer button{color:var(--text)}
 </style>
 </head>
 <body>
 <main id="view"></main>
 <div id="timer" hidden><strong id="timerText" aria-live="polite"></strong><button data-act="stopTimer">Close</button></div>
+<div id="done" hidden role="status" aria-live="polite">
+  <svg viewBox="0 0 120 120" aria-hidden="true">
+    <circle class="ring" cx="60" cy="60" r="52" pathLength="1"/>
+    <path class="tick" d="M36 62 L53 79 L86 44" pathLength="1"/>
+  </svg>
+  <h1>Workout completed</h1>
+  <p id="doneText"></p>
+  <p class="muted">Tap to continue</p>
+</div>
 <nav>
   <button data-tab="today">Today</button>
   <button data-tab="calendar">Calendar</button>
