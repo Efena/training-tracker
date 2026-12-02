@@ -28,8 +28,11 @@ input,select{width:100%}
 .step input{text-align:center;padding:4px;font-size:18px}
 .label{font-size:12px;color:var(--muted);text-align:center;margin-top:8px}
 .head{display:flex;align-items:center;gap:6px}
-.head h2{flex:1}
 .head button{min-height:40px;min-width:40px;padding:0}
+.head .title{flex:1;display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:0;background:none;padding:4px 0;min-height:44px}
+.card.closed{padding:8px 14px;margin:8px 0}
+.ok{color:var(--ok)}
+button.finish{border-color:var(--ok);color:var(--ok);font-weight:600}
 .grip{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;font-size:24px;line-height:1;padding:8px 6px 8px 12px;color:var(--muted)}
 .sorting{user-select:none;-webkit-user-select:none}
 .sorting .card>:not(.head){display:none}

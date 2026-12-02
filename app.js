@@ -102,7 +102,7 @@ function lastTime(exercise, before) {
 }
 
 // ---------- screens ----------
-const ui = { tab: 'today', date: iso(new Date()), month: iso(new Date()).slice(0, 7), drafts: {}, editing: {}, message: '' };
+const ui = { tab: 'today', date: iso(new Date()), month: iso(new Date()).slice(0, 7), drafts: {}, editing: {}, open: {}, finished: {}, scrollTo: null, message: '' };
 const view = document.getElementById('view');
 let drag = null;
 const options = (selected) => `<option value="">Rest day</option>` +
@@ -125,35 +125,48 @@ function stepper(exercise, field, label) {
     <input type="number" inputmode="decimal" min="0" value="${d[field]}" ${a} aria-label="${esc(exercise)} ${label}">
     <button data-act="step" data-dir="1" ${a} aria-label="More ${label}">+</button></div></div>`;
 }
-function exerciseCard(exercise, target, done) {
+// Which exercise card is open: the one you tapped, or else the first one not finished yet.
+function openExercise(list, sets) {
+  if (ui.date in ui.open) return ui.open[ui.date];
+  const fin = ui.finished[ui.date] || [];
+  return list.find(([n, t]) => !fin.includes(n) && sets.filter(s => s.exercise === n).length < t)?.[0] ?? '';
+}
+function exerciseCard(exercise, target, done, open) {
+  const a = `data-ex="${esc(exercise)}"`;
+  const finished = (ui.finished[ui.date] || []).includes(exercise);
+  const head = `<div class="head">
+      <button class="title" data-act="openEx" ${a} aria-expanded="${open}"><h2>${esc(exercise)}</h2>
+        <span class="muted">${finished ? '<b class="ok">✓</b> ' : ''}${done.length} of ${target} sets${finished ? ' · done' : ''}</span></button>
+      <button data-act="dropEx" ${a} aria-label="Remove ${esc(exercise)} from this workout">✕</button>
+      <span class="grip" title="Press and drag to reorder" aria-hidden="true">≡</span></div>`;
+  if (!open) return `<section class="card closed" ${a}>${head}</section>`;
   const last = lastTime(exercise, ui.date);
   draftFor(exercise, done, last);
   const ready = last && last.sets.every(s => s.rir >= 2);
-  const a = `data-ex="${esc(exercise)}"`;
   return `<section class="card" ${a}>
-    <div class="head"><h2>${esc(exercise)}</h2>
-      <button data-act="dropEx" ${a} aria-label="Remove ${esc(exercise)} from this workout">✕</button>
-      <span class="grip" title="Press and drag to reorder" aria-hidden="true">≡</span></div>
-    <div class="muted">${done.length} of ${target} sets · 5–10 reps</div>
+    ${head}
+    <div class="muted">5–10 reps per set</div>
     ${last ? `<div class="muted">Last (${esc(last.date)}): ${last.sets.map(s => `${s.weight} kg × ${s.reps}`).join(', ')}</div>` : '<div class="muted">First time: start light.</div>'}
     ${ready ? '<div class="hint">You had 2+ reps in reserve last time. If form was good, add a little weight.</div>' : ''}
     ${done.map((s, i) => `<div class="logged"><span>Set ${i + 1}: <b>${s.weight} kg × ${s.reps}</b> · ${s.rir} in reserve</span>
       <span><button data-act="edit" data-id="${esc(s.id)}">Edit</button><button data-act="remove" data-id="${esc(s.id)}" aria-label="Delete set ${i + 1}">✕</button></span></div>`).join('')}
     <div class="row">${stepper(exercise, 'weight', 'kg')}${stepper(exercise, 'reps', 'reps')}</div>
     <div class="row">${stepper(exercise, 'rir', 'reps in reserve')}
-      <button class="primary" data-act="log" data-ex="${esc(exercise)}" style="align-self:end">${ui.editing[`${ui.date}|${exercise}`] ? 'Save change' : done.length >= target ? 'Add extra set' : 'Done'}</button></div>
+      <button class="primary" data-act="log" ${a} style="align-self:end">${ui.editing[`${ui.date}|${exercise}`] ? 'Save change' : done.length >= target ? 'Add extra set' : 'Log set'}</button></div>
+    <div class="row"><button class="finish" data-act="finishEx" ${a} aria-label="Done with ${esc(exercise)}, go to the next exercise">✓ Done</button></div>
   </section>`;
 }
 function todayScreen() {
   const w = workoutOn(ui.date);
   const sets = w.id ? setsOf(w.id) : [];
-  const list = exerciseList(w);
+  const list = exerciseList(w), open = openExercise(list, sets);
+  ui.open[ui.date] = open; // keep it open until you tap Done or another card
   const isToday = ui.date === iso(new Date());
   return `<h1>${isToday ? 'Today' : 'Workout'}</h1><div class="muted">${nice(ui.date)}</div>
     ${isToday ? '' : '<div class="row"><button data-act="goToday">Back to today</button></div>'}
     <div class="row"><select data-change="template" aria-label="Workout for this day">${options(w.template)}</select></div>
     ${list.length ? '' : '<p>Rest day. Choose a workout above if you want to train.</p>'}
-    <div id="exlist">${list.map(([name, n]) => exerciseCard(name, n, sets.filter(s => s.exercise === name))).join('')}</div>
+    <div id="exlist">${list.map(([name, n]) => exerciseCard(name, n, sets.filter(s => s.exercise === name), name === open)).join('')}</div>
     <div class="row"><select data-change="addExercise" aria-label="Add an exercise"><option value="">+ Add an exercise</option>
       ${knownExercises().filter(n => !list.some(x => x[0] === n)).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}
       <option value="__new">+ New exercise…</option></select></div>
@@ -209,6 +222,12 @@ function render() {
   view.innerHTML = (saveFailed ? '<p style="color:var(--warn)">This browser is not saving your data. Export a backup.</p>' : '') +
     ({ today: todayScreen, calendar: calendarScreen, settings: settingsScreen })[ui.tab]();
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false'));
+  if (ui.scrollTo) {
+    const el = ui.scrollTo === '__complete' ? document.querySelector('[data-act=complete]')
+      : [...document.querySelectorAll('#exlist .card')].find(c => c.dataset.ex === ui.scrollTo);
+    ui.scrollTo = null;
+    el?.scrollIntoView({ block: el.dataset.act ? 'center' : 'start', behavior: 'smooth' });
+  }
 }
 
 // ---------- rest timer ----------
@@ -272,6 +291,24 @@ const actions = {
     const row = ensureWorkout(ui.date);
     Object.assign(row, { template: '', exercises: null, note: '' }); put('workouts', row);
     for (const k of Object.keys(ui.drafts)) if (k.startsWith(ui.date + '|')) delete ui.drafts[k];
+    delete ui.open[ui.date]; delete ui.finished[ui.date];
+  },
+  // Tap a folded card to open it (the open one folds); tap the open one to fold it.
+  openEx(el) {
+    const ex = el.dataset.ex, w = workoutOn(ui.date);
+    const now = openExercise(exerciseList(w), w.id ? setsOf(w.id) : []);
+    ui.open[ui.date] = now === ex ? '' : ex;
+    if (now !== ex) ui.scrollTo = ex;
+  },
+  // Finish this exercise (its sets are already saved), fold it and open the next unfinished one.
+  finishEx(el) {
+    const ex = el.dataset.ex, fin = (ui.finished[ui.date] ||= []);
+    if (!fin.includes(ex)) fin.push(ex);
+    delete ui.editing[`${ui.date}|${ex}`];
+    const names = exerciseList(workoutOn(ui.date)).map(x => x[0]), i = names.indexOf(ex);
+    const next = [...names.slice(i + 1), ...names.slice(0, i)].find(n => !fin.includes(n));
+    ui.open[ui.date] = next || '';
+    ui.scrollTo = next || '__complete';
   },
   // Sets are already saved as they are logged. This wraps up: sync now, celebrate, go to the calendar.
   async complete() {
@@ -339,7 +376,7 @@ const actions = {
   async sync() { await sync(); },
 };
 const changes = {
-  template(el) { setTemplate(ui.date, el.value); },
+  template(el) { setTemplate(ui.date, el.value); delete ui.open[ui.date]; delete ui.finished[ui.date]; },
   addExercise(el) {
     let name = el.value;
     if (!name) return;
@@ -352,6 +389,7 @@ const changes = {
     }
     if (names.includes(name)) return alert(`${name} is already in this workout.`);
     saveOrder([...names, name]);
+    ui.open[ui.date] = name; ui.scrollTo = name;
   },
   note(el) { const w = ensureWorkout(ui.date); w.note = el.value; put('workouts', w); },
   schedule(el) {
