@@ -241,9 +241,17 @@ const MSG = {
   ready: ['Ready to start your day?', 'No pain, no gain. Good form first, though.', 'Training day. Let\'s make it count.',
     'Warm up, lift well, go home stronger.', 'One more good session in the bank.', 'Small jumps in weight add up. Let\'s go.'],
   progress: ['You\'ve started. Let\'s finish it.', 'Keep going, you\'re on your way.', 'Back for more? Pick up where you left off.'],
-  quote: ['Strength is built one session at a time.', 'The best workout is the one you showed up for.',
-    'Progress is quiet. Keep showing up.', 'Consistency beats intensity.', 'Today\'s effort is next month\'s strength.',
-    'Small steps, every week, add up to big change.', 'You don\'t have to be extreme, just consistent.'],
+  // Shown after a completed workout; a new one each time you open the app (see nextQuote).
+  quote: ['Consistency beats intensity.', 'Strength is built one session at a time.',
+    'The best workout is the one you showed up for.', 'Progress is quiet. Keep showing up.',
+    'Today\'s effort is next month\'s strength.', 'Small steps, every week, add up to big change.',
+    'You don\'t have to be extreme, just consistent.', 'Show up, do the work, go home. Repeat.',
+    'A little heavier, a little stronger, every week.', 'Rest, eat, train. That\'s the whole secret.',
+    'You never regret a workout you finished.', 'Good form today, heavier weights tomorrow.',
+    'Discipline carries you when motivation runs out.', 'Slow progress is still progress.',
+    'Strong is earned, one rep at a time.', 'Showing up is half the work.',
+    'Your future self is grateful for today.', 'The weight gets lighter when you get stronger.',
+    'Hard sessions build strong habits.', 'Every set counts, even the boring ones.'],
   holidayRest: { '12-25': 'Merry Christmas. Enjoy the day; the gym will still be there tomorrow.',
     '01-01': 'Happy New Year. A fresh start, and rest counts too.' },
 };
@@ -262,42 +270,61 @@ function newBests(sets, date) {
     return before.length && top > 0 && top > Math.max(...before.map(s => s.top)) ? `${esc(ex)} ${top} kg` : '';
   }).filter(Boolean);
 }
+// This week, Monday to Sunday: what each day is, and how many planned workouts are done.
+function weekInfo(today) {
+  const monday = daysAgo(today, weekday(today));
+  const days = DAYS.map((name, i) => {
+    const date = daysAgo(monday, -i);
+    return { date, letter: name[0], status: statusOf(date) }; // done / planned / missed / '' (rest)
+  });
+  return { days, done: days.filter(d => d.status === 'done').length, planned: days.filter(d => d.status).length };
+}
+const ICON = {
+  moon: '<svg class="icon rest" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
+  check: '<svg class="icon ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+};
+// A ring that fills as the week's workouts get done, with today's state in the middle.
+function ring(fraction, inner, label) {
+  const C = 2 * Math.PI * 62, f = Math.max(0, Math.min(1, fraction));
+  return `<div class="ring" role="img" aria-label="${esc(label)}">
+    <svg viewBox="0 0 150 150" aria-hidden="true"><circle class="track" cx="75" cy="75" r="62"/>
+      ${f > 0 ? `<circle class="fill" cx="75" cy="75" r="62" stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 75 75)"/>` : ''}</svg>
+    <div class="inner">${inner}</div></div>`;
+}
+function weekDots(days, today) {
+  return `<div class="week">${days.map(d => `<button class="day ${d.status || 'rest'} ${d.date === today ? 'today' : ''}" data-act="dayCal" data-date="${d.date}" aria-label="${nice(d.date)}: ${d.status === 'done' ? 'trained' : d.status ? d.status : 'rest day'}"><span>${d.letter}</span><i></i></button>`).join('')}</div>`;
+}
 function homeCard(w, list, sets) {
   const today = ui.date, name = esc(tpls()[w.template]?.name || 'Workout');
-  const total = list.reduce((n, x) => n + x[1], 0);
+  const wk = weekInfo(today), total = list.reduce((n, x) => n + x[1], 0);
+  const summary = wk.planned ? (wk.done >= wk.planned ? `${wk.done} of ${wk.planned} this week. Week complete` : `${wk.done} of ${wk.planned} workout${wk.planned === 1 ? '' : 's'} this week`) : 'No workouts planned this week';
+  const frame = (inner, msg, extra) => `<section class="home">
+    ${ring(wk.planned ? wk.done / wk.planned : 0, inner, summary)}
+    <p class="sub">${summary}</p>
+    ${weekDots(wk.days, today)}
+    <p class="msg">${msg}</p>${extra}</section>`;
   if (w.completed) {
-    const best = newBests(sets, today), exercises = new Set(sets.map(s => s.exercise)).size;
-    return `<section class="card home">
-      <p class="big"><b class="ok">✓</b> Today's workout is already completed.</p>
-      <div class="muted">${name} · ${exercises} exercise${exercises === 1 ? '' : 's'} · ${sets.length} set${sets.length === 1 ? '' : 's'}</div>
-      ${best.length ? `<p class="hint">New best: ${best.join(', ')}</p>` : ''}
-      <blockquote class="quote">${pickFor(today, MSG.quote)}</blockquote>
-      <div class="row"><button data-act="begin">View workout</button></div></section>`;
+    const best = newBests(sets, today);
+    return frame(ICON.check, `<span class="quote">${MSG.quote[quoteIndex]}</span>`,
+      `${best.length ? `<p class="hint">New best: ${best.join(', ')}</p>` : ''}
+      <div class="row"><button class="wide center" data-act="begin">View workout</button></div>`);
   }
   if (!list.length) {
     const next = nextWorkout(today), weighed = db.weights[today] && !db.weights[today].deleted;
-    const picker = ui.pickWorkout ? `<div class="label" style="text-align:left">Choose a workout</div>
+    const picker = ui.pickWorkout ? `<div class="label">Choose a workout</div>
       ${Object.entries(tpls()).map(([k, t]) => `<div class="row"><button class="wide" data-act="startTpl" data-key="${esc(k)}"><b>${esc(t.name)}</b><span class="muted"> · ${t.list.length} exercises</span></button></div>`).join('')}
-      <div class="row"><button data-act="pickCancel">Cancel</button></div>`
-      : '<div class="row"><button data-act="workoutInstead">Workout instead?</button></div>';
-    return `<section class="card home">
-      <p class="big">${MSG.holidayRest[today.slice(5)] || pickFor(today, MSG.rest)}</p>
-      ${next ? `<div class="muted">Next workout: ${next}</div>` : ''}
-      ${weighed ? '' : '<div class="muted">Good day for a weigh-in. <button class="link" data-act="goWeigh">Log bodyweight</button></div>'}
-      ${picker}</section>`;
+      <div class="row"><button class="wide center" data-act="pickCancel">Cancel</button></div>`
+      : '<div class="row"><button class="wide center" data-act="workoutInstead">Workout instead?</button></div>';
+    return frame(ICON.moon, `${MSG.holidayRest[today.slice(5)] || pickFor(today, MSG.rest)}${next ? ` Next: ${next}.` : ''}`,
+      picker + (weighed ? '' : '<p class="muted">Good day for a weigh-in. <button class="link" data-act="goWeigh">Log bodyweight</button></p>'));
   }
   if (sets.length) {
-    const fin = finishedOf(w).filter(n => list.some(x => x[0] === n)).length;
-    return `<section class="card home">
-      <p class="big">${pickFor(today, MSG.progress)}</p>
-      <h2>${name}</h2><div class="muted">${fin} of ${list.length} exercises done · ${sets.length} of ${total} sets logged</div>
-      <div class="row"><button class="primary" data-act="begin">Continue workout</button></div></section>`;
+    return frame(`<b>${name}</b><small>${sets.length} of ${total} sets</small>`, pickFor(today, MSG.progress),
+      '<div class="row"><button class="primary wide center" data-act="begin">Continue workout</button></div>');
   }
   const last = live('workouts').filter(x => x.template && x.template === w.template && x.date < today && setsOf(x.id).length).map(x => x.date).sort().pop();
-  return `<section class="card home">
-    <p class="big">${pickFor(today, MSG.ready)}</p>
-    <h2>${name}</h2><div class="muted">${list.length} exercises · ${total} sets${last ? ` · last done ${short(last)}` : ''}</div>
-    <div class="row"><button class="primary" data-act="begin">Begin workout</button></div></section>`;
+  return frame(`<b>${name}</b><small>${list.length} exercises</small>`, `${pickFor(today, MSG.ready)}${last ? `<br><span class="muted">Last time: ${short(last)}</span>` : ''}`,
+    '<div class="row"><button class="primary wide center" data-act="begin">Begin workout</button></div>');
 }
 function todayScreen() {
   const w = workoutOn(ui.date);
@@ -305,7 +332,8 @@ function todayScreen() {
   const list = exerciseList(w);
   const isToday = ui.date === iso(new Date());
   const top = `<h1>${isToday ? esc(greetingFor(new Date(), firstName())) : 'Workout'}</h1><div class="muted">${nice(ui.date)}</div>`;
-  if (isToday && !ui.started[ui.date]) return top + homeCard(w, list, sets);
+  if (isToday && !ui.started[ui.date])
+    return `<div class="hello"><h1>${esc(greetingFor(new Date(), firstName()))}</h1><div class="muted">${nice(ui.date)}</div></div>` + homeCard(w, list, sets);
   const open = openExercise(w, list, sets), fin = finishedOf(w);
   ui.open[ui.date] = open; // keep it open until you tap Done or another card
   return `${top}
@@ -617,6 +645,7 @@ const actions = {
     setTemplate(ui.date, el.dataset.key); delete ui.open[ui.date];
     ui.pickWorkout = false; ui.started[ui.date] = true; scrollTo(0, 0);
   },
+  dayCal(el) { ui.date = el.dataset.date; ui.month = ui.date.slice(0, 7); ui.tab = 'calendar'; scrollTo(0, 0); },
   goWeigh() { ui.tab = 'progress'; ui.wdate = iso(new Date()); ui.wkg = null; scrollTo(0, 0); },
   // Tap a folded card to open it (the open one folds); tap the open one to fold it.
   openEx(el) {
@@ -962,7 +991,20 @@ function rollDay() {
   shownToday = now; render();
 }
 setInterval(rollDay, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollDay(); queueSync(); if (timerEnd > Date.now()) tick(); } });
+// The quote moves on each time you open the app, and when you come back after 30 minutes away.
+let quoteIndex = 0, hiddenAt = 0;
+function nextQuote() {
+  let i = -1;
+  try { i = parseInt(localStorage.getItem(KEY + '.quote'), 10); } catch (e) { }
+  quoteIndex = Number.isInteger(i) && i >= 0 ? (i + 1) % MSG.quote.length : 0;
+  try { localStorage.setItem(KEY + '.quote', String(quoteIndex)); } catch (e) { }
+}
+nextQuote();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 30 * 60 * 1000) { hiddenAt = 0; nextQuote(); render(); }
+  rollDay(); queueSync(); if (timerEnd > Date.now()) tick();
+});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.warn);
 save();
 connectClient();

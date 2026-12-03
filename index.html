@@ -8,8 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <style>
-:root{--bg:#f5f5f2;--card:#fff;--text:#1c1c1a;--muted:#66665f;--line:#dcdcd5;--accent:#0f6e56;--on:#fff;--warn:#a32d2d;--soft:#e1f5ee;--ok:#1f9d55}
-@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#222220;--text:#eeeee8;--muted:#a5a59c;--line:#3a3a36;--accent:#5dcaa5;--on:#04342c;--warn:#f09595;--soft:#123a30;--ok:#4ade80}}
+:root{--bg:#f5f5f2;--card:#fff;--text:#1c1c1a;--muted:#66665f;--line:#dcdcd5;--accent:#0f6e56;--on:#fff;--warn:#a32d2d;--soft:#e1f5ee;--ok:#1f9d55;--rest:#185fa5}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#222220;--text:#eeeee8;--muted:#a5a59c;--line:#3a3a36;--accent:#5dcaa5;--on:#04342c;--warn:#f09595;--soft:#123a30;--ok:#4ade80;--rest:#85b7eb}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,sans-serif;padding-bottom:140px}
 main{max-width:520px;margin:0 auto;padding:12px 16px}
@@ -32,9 +32,26 @@ input,select{width:100%}
 .head .title{flex:1;display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:0;background:none;padding:4px 0;min-height:44px}
 .card.closed{padding:8px 14px;margin:8px 0}
 .ok{color:var(--ok)}
-.home .big{font-size:19px;font-weight:600;margin:2px 0 10px;line-height:1.35}
-.home h2{margin-top:4px}
-.quote{margin:14px 0 4px;padding:8px 12px;border-left:3px solid var(--accent);color:var(--muted);font-style:italic}
+.hello{text-align:center;margin:12px 0 4px}.hello h1{font-size:25px;line-height:1.25}
+.home{text-align:center;padding:4px 0 8px}
+.ring{position:relative;width:180px;height:180px;margin:14px auto 6px}
+.ring svg{width:100%;height:100%}
+.ring circle{fill:none;stroke-width:12}.ring .track{stroke:var(--line)}
+.ring .fill{stroke:var(--accent);stroke-linecap:round;transition:stroke-dasharray .6s ease}
+.ring .inner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 30px}
+.ring .inner b{font-size:17px;line-height:1.2}.ring .inner small{font-size:13px;color:var(--muted);margin-top:4px}
+.icon{width:44px;height:44px;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.icon.rest{stroke:var(--rest)}.icon.ok{stroke:var(--ok);width:54px;height:54px;stroke-width:2.6}
+.home .sub{font-size:14px;color:var(--muted);margin:0}
+.week{display:flex;justify-content:center;gap:4px;margin:12px 0 4px}
+.week .day{border:0;background:none;min-height:44px;min-width:36px;padding:2px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
+.week .day i{display:block;width:14px;height:14px;border-radius:50%;background:var(--line)}
+.week .done i{background:var(--accent)}.week .planned i{background:none;border:2px solid var(--accent)}
+.week .missed i{background:none;border:2px dashed var(--muted)}
+.week .today i{outline:2px solid var(--text);outline-offset:2px}.week .today span{color:var(--text);font-weight:600}
+.home .msg{font-size:16px;margin:14px 8px 4px;line-height:1.45}
+.home .quote{font-family:Georgia,serif;font-style:italic;font-size:17px;color:var(--muted)}
+button.center{text-align:center}
 button.finish{border-color:var(--ok);color:var(--ok);font-weight:600}
 button.link{border:0;background:none;color:var(--accent);padding:0;min-height:32px;font-size:14px;text-decoration:underline}
 button.wide{text-align:left}
