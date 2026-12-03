@@ -27,4 +27,4 @@ Menu names on these sites can change.
 - If the same item changes on two devices, the newest change wins.
 - Download a backup from Settings now and then. "Restore backup" reads it back; newer changes on the device are kept.
 - Change workouts (exercises, order, target sets) in Settings > Workouts. Add new exercises from "+ Add an exercise".
-- Database set up before December 2026? Run `update-2026-12.sql` once in the SQL Editor before uploading the new app files.
+- Database set up before December 2026? Run `update-2026-12.sql` once in the SQL Editor before uploading the new app files. (Safe to run again; it now also adds the `completed` column for the Today overview.)

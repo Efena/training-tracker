@@ -9,6 +9,7 @@ create table workouts (
   note text not null default '',
   exercises jsonb, -- custom exercise order for the day; null = the workout's default list
   finished jsonb,  -- exercises marked Done that day
+  completed bigint, -- when you tapped Complete workout (ms); null = not completed
   deleted boolean not null default false,
   updated_at bigint not null,
   primary key (user_id, id)

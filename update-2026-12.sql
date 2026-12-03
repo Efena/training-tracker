@@ -4,6 +4,8 @@
 -- Custom exercise order and finished exercises for each day.
 alter table workouts add column if not exists exercises jsonb;
 alter table workouts add column if not exists finished jsonb;
+-- When you tapped Complete workout (added 3 December 2026).
+alter table workouts add column if not exists completed bigint;
 
 -- Your own versions of the workouts (edited in Settings).
 alter table plans add column if not exists templates jsonb;

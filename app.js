@@ -92,13 +92,13 @@ function ensureWorkout(date, template) {
   const w = workoutOn(date);
   if (w.id) return w;
   // The date is the id, so two devices can never create two workouts for one day.
-  const row = { id: date, date, template: template ?? w.template, note: '', exercises: null, finished: null, deleted: false };
+  const row = { id: date, date, template: template ?? w.template, note: '', exercises: null, finished: null, completed: null, deleted: false };
   put('workouts', row);
   return row;
 }
 function setTemplate(date, template) {
   const w = ensureWorkout(date, template);
-  w.template = template; w.exercises = null; w.finished = null; put('workouts', w);
+  w.template = template; w.exercises = null; w.finished = null; w.completed = null; put('workouts', w);
 }
 function saveOrder(names) {
   const w = ensureWorkout(ui.date);
@@ -132,6 +132,7 @@ const ui = {
   tab: 'today', date: iso(new Date()), month: iso(new Date()).slice(0, 7),
   drafts: {}, editing: {}, open: {}, scrollTo: null, message: '',
   editTpl: null, progEx: null, wkg: null, wdate: null,
+  started: {}, pickWorkout: false, // Today: past the overview card into the workout
 };
 const view = document.getElementById('view');
 let drag = null;
@@ -193,14 +194,122 @@ function exerciseCard(exercise, target, done, open, finished) {
     <div class="row"><button class="finish" data-act="finishEx" ${a} aria-label="Done with ${esc(exercise)}, go to the next exercise">✓ Done</button></div>
   </section>`;
 }
+// ---------- home: greeting and today's overview ----------
+// Western Easter Sunday for a year (the "anonymous Gregorian" method).
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = (h + l - 7 * m + 114) % 31 + 1;
+  return iso(new Date(y, month - 1, day));
+}
+function holiday(date) {
+  const md = date.slice(5), e = easter(Number(date.slice(0, 4)));
+  if (md === '12-24') return 'happy Christmas Eve';
+  if (md === '12-25') return 'merry Christmas';
+  if (md === '12-31') return 'happy New Year\'s Eve';
+  if (md === '01-01') return 'happy New Year';
+  if (date === e || date === daysAgo(e, -1)) return 'happy Easter';
+  if (date === daysAgo(e, 1) || date === daysAgo(e, 2)) return 'happy Easter weekend';
+  return '';
+}
+// A first name guessed from the sign-in email ("anna.smith@…" → "Anna"). Empty when not signed in.
+function nameFromEmail(email) {
+  const word = String(email || '').split('@')[0].split(/[^a-zA-ZÀ-ɏ]/)[0];
+  return word.length >= 2 ? word[0].toUpperCase() + word.slice(1).toLowerCase() : '';
+}
+function firstName() {
+  if (session) return nameFromEmail(session.user.email);
+  if (client) return ''; // signed out
+  try { return localStorage.getItem(KEY + '.name') || ''; } catch (e) { return ''; } // offline, sync library not loaded
+}
+function greetingFor(d, name) {
+  const h = d.getHours(), part = h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  const hol = holiday(iso(d));
+  return part + (name ? `, ${name}` : '') + (hol ? `${name ? ',' : ''} and ${hol}` : '');
+}
+// The same message all day; a new one tomorrow.
+function pickFor(date, list, salt = 0) {
+  let h = salt;
+  for (const c of date) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return list[h % list.length];
+}
+const MSG = {
+  rest: ['Rest day. Muscles grow while you recover.', 'Enjoy your rest day. Your body will thank you.',
+    'No training today. Eat well, sleep well, come back stronger.', 'Recovery is part of the plan, not a break from it.',
+    'Rest day. A walk is fine; the weights can wait.', 'Today the work happens in the kitchen and in bed: eat and sleep.'],
+  ready: ['Ready to start your day?', 'No pain, no gain. Good form first, though.', 'Training day. Let\'s make it count.',
+    'Warm up, lift well, go home stronger.', 'One more good session in the bank.', 'Small jumps in weight add up. Let\'s go.'],
+  progress: ['You\'ve started. Let\'s finish it.', 'Keep going, you\'re on your way.', 'Back for more? Pick up where you left off.'],
+  quote: ['Strength is built one session at a time.', 'The best workout is the one you showed up for.',
+    'Progress is quiet. Keep showing up.', 'Consistency beats intensity.', 'Today\'s effort is next month\'s strength.',
+    'Small steps, every week, add up to big change.', 'You don\'t have to be extreme, just consistent.'],
+  holidayRest: { '12-25': 'Merry Christmas. Enjoy the day; the gym will still be there tomorrow.',
+    '01-01': 'Happy New Year. A fresh start, and rest counts too.' },
+};
+function nextWorkout(today) {
+  for (let i = 1; i <= 7; i++) {
+    const d = daysAgo(today, -i), w = workoutOn(d);
+    if (exerciseList(w).length) return `${esc(tpls()[w.template]?.name || 'Workout')} ${i === 1 ? 'tomorrow' : `on ${DAYS[weekday(d)]}`}`;
+  }
+  return '';
+}
+// New heaviest set for an exercise today, compared with every earlier day.
+function newBests(sets, date) {
+  return [...new Set(sets.map(s => s.exercise))].map(ex => {
+    const top = Math.max(...sets.filter(s => s.exercise === ex).map(s => s.weight));
+    const before = sessionsOf(ex).filter(s => s.date < date);
+    return before.length && top > 0 && top > Math.max(...before.map(s => s.top)) ? `${esc(ex)} ${top} kg` : '';
+  }).filter(Boolean);
+}
+function homeCard(w, list, sets) {
+  const today = ui.date, name = esc(tpls()[w.template]?.name || 'Workout');
+  const total = list.reduce((n, x) => n + x[1], 0);
+  if (w.completed) {
+    const best = newBests(sets, today), exercises = new Set(sets.map(s => s.exercise)).size;
+    return `<section class="card home">
+      <p class="big"><b class="ok">✓</b> Today's workout is already completed.</p>
+      <div class="muted">${name} · ${exercises} exercise${exercises === 1 ? '' : 's'} · ${sets.length} set${sets.length === 1 ? '' : 's'}</div>
+      ${best.length ? `<p class="hint">New best: ${best.join(', ')}</p>` : ''}
+      <blockquote class="quote">${pickFor(today, MSG.quote)}</blockquote>
+      <div class="row"><button data-act="begin">View workout</button></div></section>`;
+  }
+  if (!list.length) {
+    const next = nextWorkout(today), weighed = db.weights[today] && !db.weights[today].deleted;
+    const picker = ui.pickWorkout ? `<div class="label" style="text-align:left">Choose a workout</div>
+      ${Object.entries(tpls()).map(([k, t]) => `<div class="row"><button class="wide" data-act="startTpl" data-key="${esc(k)}"><b>${esc(t.name)}</b><span class="muted"> · ${t.list.length} exercises</span></button></div>`).join('')}
+      <div class="row"><button data-act="pickCancel">Cancel</button></div>`
+      : '<div class="row"><button data-act="workoutInstead">Workout instead?</button></div>';
+    return `<section class="card home">
+      <p class="big">${MSG.holidayRest[today.slice(5)] || pickFor(today, MSG.rest)}</p>
+      ${next ? `<div class="muted">Next workout: ${next}</div>` : ''}
+      ${weighed ? '' : '<div class="muted">Good day for a weigh-in. <button class="link" data-act="goWeigh">Log bodyweight</button></div>'}
+      ${picker}</section>`;
+  }
+  if (sets.length) {
+    const fin = finishedOf(w).filter(n => list.some(x => x[0] === n)).length;
+    return `<section class="card home">
+      <p class="big">${pickFor(today, MSG.progress)}</p>
+      <h2>${name}</h2><div class="muted">${fin} of ${list.length} exercises done · ${sets.length} of ${total} sets logged</div>
+      <div class="row"><button class="primary" data-act="begin">Continue workout</button></div></section>`;
+  }
+  const last = live('workouts').filter(x => x.template && x.template === w.template && x.date < today && setsOf(x.id).length).map(x => x.date).sort().pop();
+  return `<section class="card home">
+    <p class="big">${pickFor(today, MSG.ready)}</p>
+    <h2>${name}</h2><div class="muted">${list.length} exercises · ${total} sets${last ? ` · last done ${short(last)}` : ''}</div>
+    <div class="row"><button class="primary" data-act="begin">Begin workout</button></div></section>`;
+}
 function todayScreen() {
   const w = workoutOn(ui.date);
   const sets = w.id ? setsOf(w.id) : [];
-  const list = exerciseList(w), open = openExercise(w, list, sets), fin = finishedOf(w);
-  ui.open[ui.date] = open; // keep it open until you tap Done or another card
+  const list = exerciseList(w);
   const isToday = ui.date === iso(new Date());
-  return `<h1>${isToday ? 'Today' : 'Workout'}</h1><div class="muted">${nice(ui.date)}</div>
-    ${isToday ? '' : '<div class="row"><button data-act="goToday">Back to today</button></div>'}
+  const top = `<h1>${isToday ? esc(greetingFor(new Date(), firstName())) : 'Workout'}</h1><div class="muted">${nice(ui.date)}</div>`;
+  if (isToday && !ui.started[ui.date]) return top + homeCard(w, list, sets);
+  const open = openExercise(w, list, sets), fin = finishedOf(w);
+  ui.open[ui.date] = open; // keep it open until you tap Done or another card
+  return `${top}
+    ${isToday ? '<div class="row"><button data-act="home">‹ Overview</button></div>' : '<div class="row"><button data-act="goToday">Back to today</button></div>'}
     <div class="row"><select data-change="template" aria-label="Workout for this day">${options(w.template)}</select></div>
     ${list.length ? '' : '<p>Rest day. Choose a workout above if you want to train.</p>'}
     <div id="exlist">${list.map(([name, n]) => exerciseCard(name, n, sets.filter(s => s.exercise === name), name === open, fin.includes(name))).join('')}</div>
@@ -398,7 +507,8 @@ const NAMES = v => v === null || v === undefined || (Array.isArray(v) && v.every
 const VALID = {
   workouts: r => typeof r.id === 'string' && r.id.length > 0 && r.id.length <= 64 && isDate(r.date)
     && typeof r.template === 'string' && r.template.length <= 40
-    && typeof r.note === 'string' && NAMES(r.exercises) && NAMES(r.finished) && BOOL(r.deleted) && STAMP(r.updated_at),
+    && typeof r.note === 'string' && NAMES(r.exercises) && NAMES(r.finished)
+    && (r.completed == null || STAMP(r.completed)) && BOOL(r.deleted) && STAMP(r.updated_at),
   sets: r => typeof r.id === 'string' && /^[0-9a-f-]{36}$/i.test(r.id) && typeof r.workout_id === 'string'
     && typeof r.exercise === 'string' && r.exercise.length > 0 && r.exercise.length <= 60
     && Number.isInteger(r.set_no) && r.set_no > 0 && Number.isFinite(r.weight) && r.weight >= 0 && r.weight <= 999
@@ -493,10 +603,21 @@ const actions = {
     if (!confirm(`Delete this workout${done.length ? ` and its ${done.length} logged set(s)` : ''}? The day becomes a rest day.`)) return;
     for (const s of done) { s.deleted = true; put('sets', s); }
     const row = ensureWorkout(ui.date);
-    Object.assign(row, { template: '', exercises: null, finished: null, note: '' }); put('workouts', row);
+    Object.assign(row, { template: '', exercises: null, finished: null, completed: null, note: '' }); put('workouts', row);
     for (const k of Object.keys(ui.drafts)) if (k.startsWith(ui.date + '|')) delete ui.drafts[k];
-    delete ui.open[ui.date];
+    delete ui.open[ui.date]; delete ui.started[ui.date];
   },
+  // Today's overview card
+  begin() { ui.started[ui.date] = true; scrollTo(0, 0); },
+  home() { delete ui.started[ui.date]; ui.pickWorkout = false; scrollTo(0, 0); },
+  workoutInstead() { ui.pickWorkout = true; },
+  pickCancel() { ui.pickWorkout = false; },
+  startTpl(el) {
+    if (!tpls()[el.dataset.key]) return;
+    setTemplate(ui.date, el.dataset.key); delete ui.open[ui.date];
+    ui.pickWorkout = false; ui.started[ui.date] = true; scrollTo(0, 0);
+  },
+  goWeigh() { ui.tab = 'progress'; ui.wdate = iso(new Date()); ui.wkg = null; scrollTo(0, 0); },
   // Tap a folded card to open it (the open one folds); tap the open one to fold it.
   openEx(el) {
     const ex = el.dataset.ex, w = workoutOn(ui.date);
@@ -521,6 +642,9 @@ const actions = {
     const w = workoutOn(ui.date), done = w.id ? setsOf(w.id) : [];
     if (!done.length) return alert('Log at least one set first.');
     actions.stopTimer();
+    const row = ensureWorkout(ui.date);
+    row.completed = Date.now(); put('workouts', row);
+    delete ui.started[ui.date]; // Today shows the "completed" screen next time
     const box = document.getElementById('done'), text = document.getElementById('doneText');
     const exercises = new Set(done.map(s => s.exercise)).size;
     text.textContent = 'Saving…';
@@ -737,14 +861,20 @@ function connectClient() {
     client.auth.onAuthStateChange((_event, s) => {
       const changed = s?.user.id !== session?.user.id;
       session = s;
-      if (changed) { if (ui.tab === 'settings') render(); queueSync(); }
+      // Remember the name for the greeting, for when the app opens offline without the sync library.
+      try { const n = s ? nameFromEmail(s.user.email) : ''; n ? localStorage.setItem(KEY + '.name', n) : localStorage.removeItem(KEY + '.name'); } catch (e) { }
+      if (changed) {
+        const typing = ['INPUT', 'SELECT'].includes(document.activeElement?.tagName);
+        if (ui.tab === 'settings' || (ui.tab === 'today' && !typing)) render();
+        queueSync();
+      }
     });
   } catch (e) { client = null; ui.message = e.message; }
 }
 function queueSync() { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1500); }
 const TABLES = ['workouts', 'sets', 'weights']; // workouts before sets: sets refer to them
 const FIELDS = {
-  workouts: ['id', 'date', 'template', 'note', 'exercises', 'finished', 'deleted', 'updated_at'],
+  workouts: ['id', 'date', 'template', 'note', 'exercises', 'finished', 'completed', 'deleted', 'updated_at'],
   sets: ['id', 'workout_id', 'exercise', 'set_no', 'weight', 'reps', 'rir', 'deleted', 'updated_at'],
   weights: ['id', 'kg', 'deleted', 'updated_at'],
 };
@@ -773,6 +903,7 @@ async function sync() {
           const row = { ...pick(remote, FIELDS[table]), dirty: false };
           if (table === 'sets') row.weight = Number(row.weight);
           if (table === 'weights') row.kg = Number(row.kg);
+          if (table === 'workouts') row.completed = row.completed == null ? null : Number(row.completed);
           db[table][remote.id] = row;
           redraw = true;
         }
@@ -810,9 +941,14 @@ async function sync() {
 addEventListener('online', queueSync);
 addEventListener('storage', e => { if (e.key === KEY && e.newValue) { db = JSON.parse(e.newValue); db.weights ||= {}; render(); } });
 // If the app stays open past midnight, move on to the new day.
-let shownToday = iso(new Date());
+let shownToday = iso(new Date()), shownGreeting = greetingFor(new Date(), '');
 function rollDay() {
-  const now = iso(new Date());
+  const now = iso(new Date()), greeting = greetingFor(new Date(), '');
+  if (greeting !== shownGreeting) { // e.g. morning turned to afternoon
+    shownGreeting = greeting;
+    const typing = ['INPUT', 'SELECT'].includes(document.activeElement?.tagName);
+    if (now === shownToday && ui.tab === 'today' && !typing) render();
+  }
   if (now === shownToday) return;
   if (ui.date === shownToday) { ui.date = now; ui.month = now.slice(0, 7); }
   if (ui.wdate === shownToday) ui.wdate = now;
