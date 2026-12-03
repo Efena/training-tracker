@@ -446,7 +446,7 @@ function settingsScreen() {
       <div class="row"><button data-act="tplNew">+ New workout</button><button data-act="tplReset">Reset to defaults</button></div>
     </section>
     <section class="card"><h2>Sync between devices</h2>
-      <div class="muted">Optional. Follow README.md first. Until then your log stays on this device.</div>
+      <div class="muted">Sign in once on each device to keep your log in sync. The connection below is built in; change it only if you move to another Supabase project.</div>
       <div class="row"><input id="url" placeholder="Supabase project URL" value="${esc(c.url)}" aria-label="Supabase project URL"></div>
       <div class="row"><input id="key" placeholder="Publishable (anon) key" value="${esc(c.key)}" aria-label="Publishable key"></div>
       <div class="row"><button data-act="connect">Save connection</button></div>
@@ -846,8 +846,15 @@ document.addEventListener('pointercancel', endDrag);
 
 // ---------- sync (Supabase) ----------
 let client = null, session = null, syncing = false, syncTimer = null;
+// Built-in connection, so every device only needs a sign-in. The publishable key is meant to be public:
+// row level security lets each signed-in user reach only their own rows. Settings can override it.
+const DEFAULT_SYNC = { url: 'https://qsarlseywibrxokzhhea.supabase.co', key: 'sb_publishable_nqgHZa2xOm5coEp61yCj7g_dALxSubx' };
 function config() {
-  try { return JSON.parse(localStorage.getItem(KEY + '.config')) || { url: '', key: '' }; } catch (e) { return { url: '', key: '' }; }
+  try {
+    const c = JSON.parse(localStorage.getItem(KEY + '.config'));
+    if (c?.url && c?.key) return c;
+  } catch (e) { }
+  return { ...DEFAULT_SYNC };
 }
 function isServiceKey(key) {
   try { return JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role === 'service_role'; } catch (e) { return false; }

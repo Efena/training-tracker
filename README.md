@@ -16,7 +16,7 @@ Open http://localhost:8765. Data stays in that browser until sync is set up.
 2. **Tables:** open the SQL Editor, paste all of `schema.sql`, and run it once.
 3. **Your login:** under Authentication > Users, add a user with your email and a strong password, marked as confirmed. Then turn off new sign-ups in the Authentication settings.
 4. **Web address:** put these files on an HTTPS static host such as GitHub Pages: `index.html`, `app.js`, `sw.js`, `manifest.webmanifest`, `icon.svg`.
-5. **Connect:** open that address on each device. In Settings, enter the project URL and the **publishable (anon)** key, save, and sign in. Never use a secret or service_role key.
+5. **Connect:** the project URL and publishable key are built into `app.js` (`DEFAULT_SYNC`), so on each device just open the address and sign in under Settings. In Supabase, turn off "Allow new users to sign up" (Authentication → Sign In / Providers) so nobody else can make an account. Never put a secret or service_role key in the app.
 6. **Phone:** choose "Add to Home Screen" in the browser menu.
 
 Menu names on these sites can change.
